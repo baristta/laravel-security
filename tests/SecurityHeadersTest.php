@@ -24,6 +24,32 @@ final class SecurityHeadersTest extends TestCase
         Route::middleware(SecurityHeaders::class)->get('/page', fn () => response(Vite::cspNonce())->header('X-Frame-Options', 'DENY'));
     }
 
+    public function test_vite_only_trusts_the_current_local_https_origin(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'vite');
+        Vite::useHotFile($file);
+        config(['laravel-security.mode' => 'enforce']);
+        $policy = fn () => $this->get('https://demo.test/page')->assertOk()->headers->get('Content-Security-Policy');
+        try {
+            $this->app['env'] = 'local';
+            file_put_contents($file, 'https://demo.test:5182');
+            $this->assertStringNotContainsString(':5182', $policy());
+            config(['laravel-security.local_vite' => true]);
+            $this->assertStringContainsString("connect-src 'self' https://demo.test:5182 wss://demo.test:5182", $policy());
+            foreach (['production', 'qas'] as $environment) {
+                $this->app['env'] = $environment;
+                $this->assertStringNotContainsString(':5182', $policy());
+            }
+            $this->app['env'] = 'local';
+            foreach (['http://demo.test:5182', 'https://other.test:5182', 'https://demo.test:5182; script-src *', 'https://demo.test:99999'] as $url) {
+                file_put_contents($file, $url);
+                $this->assertStringNotContainsString('.test:', $policy());
+            }
+        } finally {
+            unlink($file);
+        }
+    }
+
     public function test_report_keeps_protection_and_rotates_nonce(): void
     {
         $a = $this->get('https://localhost/page')->assertOk()->assertHeader('Strict-Transport-Security', 'max-age=2592000')

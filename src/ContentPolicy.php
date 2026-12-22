@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Baristta\LaravelSecurity;
 
+use Illuminate\Support\Facades\Vite;
 use InvalidArgumentException;
 
 final class ContentPolicy
@@ -23,6 +24,20 @@ final class ContentPolicy
             'worker-src' => [],
             'manifest-src' => ["'self'"],
         ];
+
+        if (app()->environment('local') && ($options['local_vite'] ?? false)) {
+            $file = Vite::hotFile();
+            $origin = is_file($file) ? trim((string) file_get_contents($file)) : '';
+            $host = request()->getHost();
+            if (str_ends_with($host, '.test')
+                && preg_match('~\Ahttps://'.preg_quote($host, '~').':([1-9][0-9]{0,4})\z~', $origin, $match)
+                && (int) $match[1] <= 65535) {
+                foreach (['script-src', 'style-src', 'img-src', 'font-src', 'connect-src'] as $name) {
+                    $sources[$name][] = $origin;
+                }
+                $sources['connect-src'][] = 'wss://'.$host.':'.$match[1];
+            }
+        }
 
         // Herd Studio injects this fixed early error collector outside Blade.
         if (app()->environment('local') && ($options['herd_studio'] ?? false)) {

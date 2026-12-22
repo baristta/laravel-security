@@ -32,6 +32,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Local Vite Server
+    |--------------------------------------------------------------------------
+    |
+    | In local development, allow the HTTPS origin from Vite's hot file only
+    | when its .test hostname matches this request. The same port is used
+    | for secure WebSocket connections during hot module replacement.
+    |
+    */
+
+    'local_vite' => false,
+
+    /*
+    |--------------------------------------------------------------------------
     | HTTP Strict Transport Security
     |--------------------------------------------------------------------------
     |

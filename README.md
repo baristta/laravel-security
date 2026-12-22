@@ -89,6 +89,7 @@ Use event listeners instead of inline attributes such as `onclick`. Never attach
 | Setting | Default | Behavior |
 | --- | --- | --- |
 | `mode` | `report` | Accepts `report` or `enforce`. |
+| `local_vite` | `false` | In `local`, reads the HTTPS origin from Vite’s hot file for the same `.test` host and permits HMR over WSS on that port. |
 | `herd_studio` | `false` | Allows the verified Herd Studio early error collector by SHA-256 hash only in the `local` environment. Review the hash after upgrades. |
 | `hsts_seconds` | `2592000` | Sends HSTS for 30 days over HTTPS. Set to zero when an upstream proxy manages HSTS. Configure trusted proxies correctly. |
 | `camera` | `false` | Allows the same origin to request camera access. Browser permission is still required. |

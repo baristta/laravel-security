@@ -10,11 +10,11 @@ Install a tagged release directly from GitHub. If your Composer repository alrea
 
 ```sh
 composer config repositories.baristta-security vcs https://github.com/baristta/laravel-security
-composer require baristta/laravel-security:1.0.0
+composer require "baristta/laravel-security:^1.0.0"
 php artisan vendor:publish --tag=security-config
 ```
 
-The `1.x` branch receives maintenance updates. Pin an exact release in your application and commit both `composer.json` and `composer.lock`. Review new tags before changing the pinned version.
+The `1.x` branch receives maintenance updates. Commit both `composer.json` and `composer.lock` and review new releases before updating. The nested HSTS policy, indexing options, exception handling and strict deployment checks require version 1.1 or later.
 
 Laravel discovers the service provider automatically. Publishing copies the [documented defaults](config/laravel-security.php) to `config/laravel-security.php`. Register the middleware once, before Laravel renders a view.
 
@@ -91,7 +91,9 @@ Use event listeners instead of inline attributes such as `onclick`. Never attach
 | `mode` | `report` | Accepts `report` or `enforce`. |
 | `local_vite` | `false` | In `local`, reads the HTTPS origin from Vite’s hot file for the same `.test` host and permits HMR over WSS on that port. |
 | `herd_studio` | `false` | Allows the verified Herd Studio early error collector by SHA-256 hash only in the `local` environment. Review the hash after upgrades. |
-| `hsts_seconds` | `2592000` | Sends HSTS for 30 days over HTTPS. Set to zero when an upstream proxy manages HSTS. Configure trusted proxies correctly. |
+| `hsts` | One year | HTTPS only. Subdomains and preload are opt-in. See migration notes below. |
+| `indexing` | `auto` | Choose `auto`, `private` or `public`. |
+| `safe_exceptions` | `true` | Sanitize exception responses outside local debug mode. |
 | `camera` | `false` | Allows the same origin to request camera access. Browser permission is still required. |
 | `filament_v3_nonces` | `false` | Adds nonces to literal script tags in selected original Filament 3 layouts, sidebar, alerts and assets under the standard vendor path. Review custom overrides separately. |
 | `turnstile` | `false` | Allows Cloudflare challenges in scripts, frames and connections. Validate tokens on the server. |
@@ -103,17 +105,52 @@ Use event listeners instead of inline attributes such as `onclick`. Never attach
 
 The default headers set `Referrer-Policy` to `strict-origin-when-cross-origin`, restrict camera, microphone and geolocation, and allow same-origin fullscreen. They also set COOP and CORP to `same-origin`, `X-Frame-Options` to `SAMEORIGIN` and `X-Content-Type-Options` to `nosniff`. Test popups, embedded documents and cross-origin consumers separately.
 
+## HSTS and indexing
+
+New installations use this configuration.
+
+```php
+'hsts' => [
+    'enabled' => true,
+    'max_age' => 31536000,
+    'include_subdomains' => false,
+    'preload' => false,
+],
+'indexing' => 'auto',
+'safe_exceptions' => true,
+```
+
+An existing application that published the 1.0 configuration keeps its `hsts_seconds` value, including zero for upstream management. Remove that key when migrating to `hsts`. Merge changes into the published configuration manually to retain application settings. Rebuild cached configuration after each upgrade.
+
+- Set `enabled` to `false` when a CDN or a separate middleware sends HSTS. Check the actual HTTPS response for exactly one header. The package preserves an existing response header.
+- A new `max_age` of zero explicitly sends `max-age=0` over HTTPS to clear a policy. The deployment check rejects this value for normal releases. Plan an intentional rollback separately.
+- Verify HTTPS on all descendant hosts before enabling `include_subdomains`. The package requires both that flag and at least one year for `preload`. Adding the directive alone does not enroll a domain. Review [preload requirements and removal delays](https://hstspreload.org/).
+- Use `private` for dashboards and internal APIs. It sets `X-Robots-Tag: noindex, nofollow` even on production. Use `auto` for marketing sites to keep production discoverable and discourage indexing in QAS. The `public` option leaves the response unchanged in every environment. Existing custom header defaults still apply.
+- Crawlers must be able to read the response to see the directive. Authentication protects private data. Configure static files, robots.txt and CDN responses separately.
+
+## Exception handling
+
+Register the middleware globally. Laravel reports exceptions through the normal application handler. When the routing pipeline attaches an exception to a response with status 400 or higher, the middleware replaces the body with generic HTML or JSON. It preserves the status, cookies, authentication challenges and retry headers. An API response with all four fields `success`, `apiCode`, `message` and `data` receives a sanitized envelope with the HTTP status and an empty data array. Other JSON errors receive a single `message`.
+
+Validation errors and redirects retain Laravel behavior. Local debug output requires both the local environment and debug mode. Existing custom exception pages are replaced when sanitization applies. Test application-specific API contracts and error pages before rollout.
+
+Keep exception details out of manually constructed responses, validation messages and headers. The middleware only covers responses carrying an exception inside its pipeline. Exceptions before middleware execution, static server errors and intentional business responses require separate handling.
+
 ## Deployment
 
-Refresh compiled views after changing Filament integration. Run the environment check before switching traffic to a new release.
+Run these commands after installing dependencies and before switching traffic. Stop the release if a command fails.
 
 ```sh
 php artisan config:cache
 php artisan view:clear
-php artisan security:check production
+php artisan security:check production --strict
 ```
 
-Pass the expected public environment from your deployment target, for example `qas`. The command fails for a mismatch, a local or testing target, or any effective `app.debug` value other than boolean false. Stop deployment on failure. The check runs in CLI. Verify web responses separately.
+Pass the expected environment from the deployment target. For QAS, use `php artisan security:check qas --strict`. If HSTS is disabled in the package and has been verified independently, add `--external-hsts`. This flag acknowledges upstream responsibility without making network requests.
+
+The command rejects environment mismatches, local or testing deployment targets, enabled debugging, invalid policies, HSTS removal, local CSP origins and Vite hot files. It warns about missing global middleware, report mode, disabled exception protection, insecure session cookies, non-HTTPS application URLs, public indexing outside production and short or unconfirmed HSTS policies. Use `--strict` to make these warnings fail the deployment.
+
+Verify the public HTTPS response, redirects and error handling separately. Confirm that an unknown record returns a generic 404 in HTML and JSON and that validation errors remain usable. Check Livewire interactions before sending production traffic.
 
 ## Development
 

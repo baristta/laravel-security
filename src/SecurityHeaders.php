@@ -37,13 +37,24 @@ final class SecurityHeaders
             'X-Frame-Options' => 'SAMEORIGIN',
             'X-Content-Type-Options' => 'nosniff',
         ];
-        if ($request->isSecure() && $options['hsts_seconds'] > 0) {
-            $headers['Strict-Transport-Security'] = 'max-age='.(int) $options['hsts_seconds'];
+        $hsts = ResponsePolicy::hsts($options);
+        if ($request->isSecure() && $hsts !== null) {
+            $headers['Strict-Transport-Security'] = $hsts;
+        }
+        if ($options['safe_exceptions'] ?? true) {
+            SafeExceptions::sanitize($request, $response);
         }
         foreach ($headers as $name => $value) {
             if (! $response->headers->has($name)) {
                 $response->headers->set($name, $value);
             }
+        }
+
+        if (ResponsePolicy::noIndex($options['indexing'] ?? 'auto', config('app.env'))) {
+            // Retain additional restrictions such as nosnippet or noarchive.
+            $robots = $response->headers->all('X-Robots-Tag');
+            $robots = array_filter($robots, static fn (string $value): bool => ! in_array(strtolower(trim($value)), ['index, follow', 'noindex, nofollow'], true));
+            $response->headers->set('X-Robots-Tag', ['noindex, nofollow', ...$robots]);
         }
 
         // Separate enforced policies intersect. Never replace a stricter route policy.

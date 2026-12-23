@@ -52,7 +52,7 @@ final class SecurityHeadersTest extends TestCase
 
     public function test_report_keeps_protection_and_rotates_nonce(): void
     {
-        $a = $this->get('https://localhost/page')->assertOk()->assertHeader('Strict-Transport-Security', 'max-age=2592000')
+        $a = $this->get('https://localhost/page')->assertOk()->assertHeader('Strict-Transport-Security', 'max-age=31536000')
             ->assertHeader('X-Frame-Options', 'DENY')->assertHeader('Content-Security-Policy', ContentPolicy::BASE);
         $policy = $a->headers->get('Content-Security-Policy-Report-Only');
         $this->assertStringContainsString("'nonce-".$a->getContent()."'", $policy);

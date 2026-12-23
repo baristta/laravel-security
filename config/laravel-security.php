@@ -48,12 +48,45 @@ return [
     | HTTP Strict Transport Security
     |--------------------------------------------------------------------------
     |
-    | Send HSTS over HTTPS for this many seconds. The default is 30 days. Set
-    | this value to zero when a proxy or CDN already supplies the header.
+    | Send HSTS only over HTTPS. Disable it when a trusted proxy or CDN sets
+    | the header. A max_age of zero explicitly clears the browser policy.
+    | Verify every descendant host before enabling include_subdomains.
+    | Preload requires a separate submission and at least one year.
     |
     */
 
-    'hsts_seconds' => 2592000,
+    'hsts' => [
+        'enabled' => true,
+        'max_age' => 31536000,
+        'include_subdomains' => false,
+        'preload' => false,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Search Engine Indexing
+    |--------------------------------------------------------------------------
+    |
+    | The auto policy discourages indexing outside production. Use private
+    | for internal applications in all environments. Public leaves indexing
+    | to the application. These directives do not provide access control.
+    |
+    */
+
+    'indexing' => 'auto',
+
+    /*
+    |--------------------------------------------------------------------------
+    | Safe Exception Responses
+    |--------------------------------------------------------------------------
+    |
+    | Return generic HTML or JSON for exception responses. Keep validation
+    | errors and redirects intact. Local debugging is available only when
+    | the environment is local and application debugging is enabled.
+    |
+    */
+
+    'safe_exceptions' => true,
 
     /*
     |--------------------------------------------------------------------------
